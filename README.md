@@ -18,7 +18,7 @@ fill-state classification as fully validated.
 | --- | --- | --- |
 | Bottle IR sensor | OUT to D2 | Configured active-LOW |
 | HX711 | DT to D3, SCK to D4 | Load-cell amplifier |
-| Buzzer | Signal to D5 | Defaults to active-buzzer mode |
+| Buzzer | Signal to D5 | Active buzzer with active-LOW trigger |
 | Pump relay | IN to D6 | Configured active-HIGH |
 | Cup IR sensor | OUT to D7 | Configured active-LOW |
 | Pusher servo | Signal to D8 | Transfers the weighed bottle |

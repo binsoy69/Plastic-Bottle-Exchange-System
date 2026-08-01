@@ -36,6 +36,7 @@ constexpr uint8_t LCD_ROWS = 2;
 constexpr bool BOTTLE_IR_ACTIVE_LOW = true;
 constexpr bool CUP_IR_ACTIVE_LOW = true;
 constexpr bool PUMP_RELAY_ACTIVE_HIGH = true;
+constexpr bool BUZZER_ACTIVE_LOW = true;
 constexpr BuzzerMode BUZZER_MODE = BuzzerMode::ACTIVE;
 
 // Replace these placeholders with results from the calibration sketches.

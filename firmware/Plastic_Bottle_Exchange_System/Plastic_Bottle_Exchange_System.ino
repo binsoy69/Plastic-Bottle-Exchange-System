@@ -121,16 +121,24 @@ void showMessage(
   lcd.print(secondLine);
 }
 
+uint8_t buzzerActiveLevel() {
+  return Config::BUZZER_ACTIVE_LOW ? LOW : HIGH;
+}
+
+uint8_t buzzerInactiveLevel() {
+  return Config::BUZZER_ACTIVE_LOW ? HIGH : LOW;
+}
+
 void startBuzzer(uint16_t frequencyHz, uint16_t durationMs) {
   if (buzzerRunning) {
     noTone(Config::BUZZER_PIN);
-    digitalWrite(Config::BUZZER_PIN, LOW);
+    digitalWrite(Config::BUZZER_PIN, buzzerInactiveLevel());
   }
 
   if (Config::BUZZER_MODE == BuzzerMode::PASSIVE) {
     tone(Config::BUZZER_PIN, frequencyHz, durationMs);
   } else {
-    digitalWrite(Config::BUZZER_PIN, HIGH);
+    digitalWrite(Config::BUZZER_PIN, buzzerActiveLevel());
   }
 
   buzzerRunning = true;
@@ -141,7 +149,7 @@ void updateBuzzer() {
   if (buzzerRunning &&
       static_cast<int32_t>(millis() - buzzerOffAt) >= 0) {
     noTone(Config::BUZZER_PIN);
-    digitalWrite(Config::BUZZER_PIN, LOW);
+    digitalWrite(Config::BUZZER_PIN, buzzerInactiveLevel());
     buzzerRunning = false;
   }
 }
@@ -378,8 +386,8 @@ void setup() {
   pinMode(Config::PUMP_RELAY_PIN, OUTPUT);
   setPump(false);
 
+  digitalWrite(Config::BUZZER_PIN, buzzerInactiveLevel());
   pinMode(Config::BUZZER_PIN, OUTPUT);
-  digitalWrite(Config::BUZZER_PIN, LOW);
   pinMode(Config::BOTTLE_IR_PIN, INPUT);
   pinMode(Config::CUP_IR_PIN, INPUT);
 

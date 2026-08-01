@@ -25,6 +25,7 @@ constexpr uint8_t SERVO_PINS[] = {8, 9, 10};
 constexpr uint8_t SERVO_COUNT = sizeof(SERVO_PINS) / sizeof(SERVO_PINS[0]);
 constexpr bool IR_ACTIVE_LOW = true;
 constexpr bool PUMP_RELAY_ACTIVE_HIGH = true;
+constexpr bool BUZZER_ACTIVE_LOW = true;
 constexpr uint32_t MAX_DIAGNOSTIC_PUMP_MS = 5000;
 
 // Set this only after load-cell calibration.
@@ -64,6 +65,14 @@ uint8_t relayActiveLevel() {
 
 uint8_t relayInactiveLevel() {
   return PUMP_RELAY_ACTIVE_HIGH ? LOW : HIGH;
+}
+
+uint8_t buzzerActiveLevel() {
+  return BUZZER_ACTIVE_LOW ? LOW : HIGH;
+}
+
+uint8_t buzzerInactiveLevel() {
+  return BUZZER_ACTIVE_LOW ? HIGH : LOW;
 }
 
 bool inputActive(uint8_t pin) {
@@ -181,10 +190,10 @@ void executeCommand(char *command) {
   }
 
   if (strcmp(command, "beep") == 0) {
-    digitalWrite(BUZZER_PIN, HIGH);
+    digitalWrite(BUZZER_PIN, buzzerActiveLevel());
     delay(150);
-    digitalWrite(BUZZER_PIN, LOW);
-    Serial.println(F("[BUZZER] Active-buzzer pulse complete."));
+    digitalWrite(BUZZER_PIN, buzzerInactiveLevel());
+    Serial.println(F("[BUZZER] Active-LOW buzzer pulse complete."));
     return;
   }
 
@@ -268,8 +277,8 @@ void setup() {
   digitalWrite(PUMP_RELAY_PIN, relayInactiveLevel());
   pinMode(PUMP_RELAY_PIN, OUTPUT);
   setPump(false);
+  digitalWrite(BUZZER_PIN, buzzerInactiveLevel());
   pinMode(BUZZER_PIN, OUTPUT);
-  digitalWrite(BUZZER_PIN, LOW);
   pinMode(BOTTLE_IR_PIN, INPUT);
   pinMode(CUP_IR_PIN, INPUT);
 
