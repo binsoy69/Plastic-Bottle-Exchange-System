@@ -65,6 +65,11 @@ void setup() {
   Serial.println("Please place a KNOWN weight (in grams, e.g. a 500g object) on the platform.");
   Serial.println("Type the weight of the object in grams and press Enter:");
   
+  // Clear any leftover characters (like newlines) from Step 1
+  while (Serial.available() > 0) {
+    Serial.read();
+  }
+  
   while (!Serial.available()) {
     // Wait for user to input weight
   }

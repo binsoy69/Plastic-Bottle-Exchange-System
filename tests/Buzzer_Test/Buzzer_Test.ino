@@ -1,75 +1,125 @@
 /**
- * Buzzer_Test.ino
- * 
- * Component: Buzzer Module (5V Active or Passive)
- * Purpose: Test audible alert signaling for transactions.
- * Pin Configuration:
- *   - I/O / Signal: Digital Pin 5 (Arduino Uno)
- *   - VCC: 5V
- *   - GND: GND
- * 
- * Note:
- *   - Active Buzzer: Sounds a fixed pitch when Pin 5 is written HIGH.
- *   - Passive Buzzer: Requires a PWM or tone generator signal to make sound.
- *   This sketch is written to support both active and passive buzzers.
+ * Serial-Controlled Buzzer Test
+ *
+ * Target board: Arduino Uno
+ *
+ * Serial commands at 9600 baud:
+ *   s - play the production success signal
+ *   e - play the production error signal
+ *
+ * Change BUZZER_MODE to PASSIVE when testing a passive buzzer. The default
+ * ACTIVE setting matches the production firmware configuration.
  */
 
-const int BUZZER_PIN = 5; // Pin connected to the buzzer I/O
+#include <Arduino.h>
+
+enum class BuzzerMode : uint8_t {
+  ACTIVE,
+  PASSIVE
+};
+
+constexpr uint8_t BUZZER_PIN = 5;
+constexpr BuzzerMode BUZZER_MODE = BuzzerMode::ACTIVE;
+
+constexpr uint16_t SUCCESS_FREQUENCY_HZ = 2000;
+constexpr uint16_t SUCCESS_DURATION_MS = 180;
+constexpr uint16_t ERROR_FREQUENCY_HZ = 700;
+constexpr uint16_t ERROR_DURATION_MS = 600;
+
+bool buzzerRunning = false;
+uint32_t buzzerOffAt = 0;
+
+void stopBuzzer() {
+  noTone(BUZZER_PIN);
+  digitalWrite(BUZZER_PIN, LOW);
+
+  if (buzzerRunning) {
+    buzzerRunning = false;
+    Serial.println(F("[BUZZER] Stopped."));
+  }
+}
+
+void startBuzzer(uint16_t frequencyHz, uint16_t durationMs) {
+  if (buzzerRunning) {
+    stopBuzzer();
+  }
+
+  if (BUZZER_MODE == BuzzerMode::PASSIVE) {
+    tone(BUZZER_PIN, frequencyHz, durationMs);
+  } else {
+    digitalWrite(BUZZER_PIN, HIGH);
+  }
+
+  buzzerRunning = true;
+  buzzerOffAt = millis() + durationMs;
+}
+
+void updateBuzzer() {
+  if (buzzerRunning &&
+      static_cast<int32_t>(millis() - buzzerOffAt) >= 0) {
+    stopBuzzer();
+  }
+}
+
+void playSuccessSignal() {
+  startBuzzer(SUCCESS_FREQUENCY_HZ, SUCCESS_DURATION_MS);
+  Serial.println(F("[BUZZER] Playing success signal (180 ms)."));
+}
+
+void playErrorSignal() {
+  startBuzzer(ERROR_FREQUENCY_HZ, ERROR_DURATION_MS);
+  Serial.println(F("[BUZZER] Playing error signal (600 ms)."));
+}
+
+void printCommands() {
+  Serial.println(F("Commands:"));
+  Serial.println(F("  s - play success signal"));
+  Serial.println(F("  e - play error signal"));
+}
+
+void handleCommand(char command) {
+  switch (command) {
+    case 's':
+    case 'S':
+      playSuccessSignal();
+      break;
+
+    case 'e':
+    case 'E':
+      playErrorSignal();
+      break;
+
+    case '\r':
+    case '\n':
+      break;
+
+    default:
+      Serial.print(F("[ERROR] Unknown command: "));
+      Serial.println(command);
+      printCommands();
+      break;
+  }
+}
 
 void setup() {
   Serial.begin(9600);
   pinMode(BUZZER_PIN, OUTPUT);
-  
-  Serial.println("==========================================");
-  Serial.println("Buzzer Module Test");
-  Serial.println("Pin connection: Signal -> Arduino Uno Pin 5");
-  Serial.println("==========================================");
-  
-  // Single startup beep
-  playSuccessTone();
-  delay(1000);
-}
-
-// Success chime/beep (short crisp tone)
-void playSuccessTone() {
-  Serial.println("[BUZZER] Playing success beep...");
-  
-  // Try tone() (for passive buzzers)
-  tone(BUZZER_PIN, 2000, 150); 
-  
-  // In case of active buzzer, turn it HIGH/LOW as well
-  digitalWrite(BUZZER_PIN, HIGH);
-  delay(150);
   digitalWrite(BUZZER_PIN, LOW);
-  noTone(BUZZER_PIN);
-}
 
-// Error tone (double longer beep)
-void playErrorTone() {
-  Serial.println("[BUZZER] Playing error double beep...");
-
-  // Beep 1
-  tone(BUZZER_PIN, 800, 300);
-  digitalWrite(BUZZER_PIN, HIGH);
-  delay(300);
-  digitalWrite(BUZZER_PIN, LOW);
-  noTone(BUZZER_PIN);
-  
-  delay(150); // Pause
-  
-  // Beep 2
-  tone(BUZZER_PIN, 800, 300);
-  digitalWrite(BUZZER_PIN, HIGH);
-  delay(300);
-  digitalWrite(BUZZER_PIN, LOW);
-  noTone(BUZZER_PIN);
+  Serial.println(F("========================================"));
+  Serial.println(F("Serial-Controlled Buzzer Test"));
+  Serial.println(F("Signal pin: Arduino Uno D5"));
+  Serial.print(F("Configured mode: "));
+  Serial.println(
+      BUZZER_MODE == BuzzerMode::ACTIVE ? F("ACTIVE") : F("PASSIVE"));
+  Serial.println(F("========================================"));
+  printCommands();
 }
 
 void loop() {
-  // Cycle between success tone and error tone
-  delay(3000);
-  playSuccessTone();
-  
-  delay(3000);
-  playErrorTone();
+  updateBuzzer();
+
+  while (Serial.available() > 0) {
+    handleCommand(static_cast<char>(Serial.read()));
+  }
 }
