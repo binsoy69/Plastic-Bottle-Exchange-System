@@ -6,6 +6,9 @@
  *   2. a detected cup/container
  *   3. the explicit "confirm" command
  *
+ * After the run starts, the pump runs for the full requested duration even if
+ * the cup sensor changes state. Use "cancel" to stop a run early.
+ *
  * After collecting water in a graduated cylinder, enter "volume <mL>".
  */
 
@@ -266,17 +269,13 @@ void setup() {
 }
 
 void loop() {
-  if (pumpRunning) {
-    if (!cupDetected()) {
-      stopPumpForSafety(F("Cup removed during calibration."));
-    } else if (millis() - pumpStartedAt >= activeRunTimeMs) {
-      completedRunTimeMs = activeRunTimeMs;
-      setPump(false);
-      activeRunTimeMs = 0;
-      awaitingMeasuredVolume = true;
-      Serial.println(F("[COMPLETE] Pump stopped."));
-      Serial.println(F("Measure the collected water and enter: volume <mL>"));
-    }
+  if (pumpRunning && millis() - pumpStartedAt >= activeRunTimeMs) {
+    completedRunTimeMs = activeRunTimeMs;
+    setPump(false);
+    activeRunTimeMs = 0;
+    awaitingMeasuredVolume = true;
+    Serial.println(F("[COMPLETE] Pump stopped."));
+    Serial.println(F("Measure the collected water and enter: volume <mL>"));
   }
 
   while (Serial.available() > 0) {

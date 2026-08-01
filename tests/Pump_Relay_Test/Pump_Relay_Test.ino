@@ -40,7 +40,7 @@ void loop() {
   // Turn relay ON (For active-high, set HIGH. For active-low, set LOW)
   Serial.println("\n[RELAY ON] Setting pin HIGH (Pump should run)...");
   digitalWrite(RELAY_PIN, HIGH);
-  delay(5000); // Run pump for 5 seconds
+  delay(20000); // Run pump for 5 seconds
 
   // Turn relay OFF
   Serial.println("[RELAY OFF] Setting pin LOW (Pump should stop)...");

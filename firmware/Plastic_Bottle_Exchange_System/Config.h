@@ -49,6 +49,10 @@ constexpr WeightProfile WEIGHT_PROFILES[] = {
 constexpr uint8_t WEIGHT_PROFILE_COUNT =
     sizeof(WEIGHT_PROFILES) / sizeof(WEIGHT_PROFILES[0]);
 
+// Maximum load that the pusher mechanism can move safely. Replace this
+// placeholder with the result from Weight_Profile_Calibration.ino.
+constexpr float MAX_SAFE_BOTTLE_WEIGHT_G = 0.0f;
+
 constexpr uint8_t PUSHER_HOME_DEGREES = 0;
 constexpr uint8_t PUSHER_ACTION_DEGREES = 180;
 constexpr uint8_t ACCEPT_HOME_DEGREES = 0;
@@ -80,6 +84,7 @@ constexpr uint32_t INTAKE_CLEAR_WARNING_MS = 10000;
 // The main firmware remains locked if any required flag is false.
 constexpr bool LOAD_CELL_CALIBRATED = false;
 constexpr bool WEIGHT_PROFILES_CALIBRATED = false;
+constexpr bool MAX_SAFE_WEIGHT_CALIBRATED = false;
 constexpr bool SERVO_ANGLES_CALIBRATED = false;
 constexpr bool IR_SENSORS_CALIBRATED = false;
 constexpr bool PUMP_CALIBRATED = false;

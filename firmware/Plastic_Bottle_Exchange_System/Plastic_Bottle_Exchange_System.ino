@@ -27,6 +27,7 @@ enum class MachineState : uint8_t {
   BOTTLE_DEBOUNCE,
   SETTLING,
   WEIGHING,
+  WAIT_FOR_UNSAFE_REMOVAL,
   PUSHER_ACTION,
   PUSHER_HOME,
   ROUTE_ACTION,
@@ -46,6 +47,7 @@ enum class ErrorCode : uint8_t {
   UNSTABLE_WEIGHT,
   NO_WEIGHT_PROFILE,
   AMBIGUOUS_WEIGHT,
+  OVERWEIGHT_BOTTLE,
   CUP_TIMEOUT,
   CUP_REMOVED
 };
@@ -183,6 +185,8 @@ const __FlashStringHelper *errorLabel(ErrorCode error) {
       return F("no matching weight profile");
     case ErrorCode::AMBIGUOUS_WEIGHT:
       return F("multiple weight profiles matched");
+    case ErrorCode::OVERWEIGHT_BOTTLE:
+      return F("maximum safe weight exceeded");
     case ErrorCode::CUP_TIMEOUT:
       return F("cup wait timeout");
     case ErrorCode::CUP_REMOVED:
@@ -212,6 +216,9 @@ bool validateConfiguration() {
   if (!Config::WEIGHT_PROFILES_CALIBRATED) {
     printConfigurationProblem(F("Weight profiles are not calibrated."), valid);
   }
+  if (!Config::MAX_SAFE_WEIGHT_CALIBRATED) {
+    printConfigurationProblem(F("Maximum safe weight is not calibrated."), valid);
+  }
   if (!Config::SERVO_ANGLES_CALIBRATED) {
     printConfigurationProblem(F("Servo angles are not calibrated."), valid);
   }
@@ -231,11 +238,22 @@ bool validateConfiguration() {
     printConfigurationProblem(F("Exactly three weight profiles are required."), valid);
   }
 
+  if (!isfinite(Config::MAX_SAFE_BOTTLE_WEIGHT_G) ||
+      Config::MAX_SAFE_BOTTLE_WEIGHT_G <= 0.0f) {
+    printConfigurationProblem(F("Invalid maximum safe weight."), valid);
+  }
+
   for (uint8_t index = 0; index < Config::WEIGHT_PROFILE_COUNT; ++index) {
     const WeightProfile &profile = Config::WEIGHT_PROFILES[index];
     if (!isfinite(profile.minGrams) || !isfinite(profile.maxGrams) ||
         profile.minGrams <= 0.0f || profile.maxGrams < profile.minGrams) {
       printConfigurationProblem(F("A weight profile has invalid limits."), valid);
+    }
+    if (isfinite(Config::MAX_SAFE_BOTTLE_WEIGHT_G) &&
+        Config::MAX_SAFE_BOTTLE_WEIGHT_G > 0.0f &&
+        profile.maxGrams > Config::MAX_SAFE_BOTTLE_WEIGHT_G) {
+      printConfigurationProblem(
+          F("A weight profile exceeds the maximum safe weight."), valid);
     }
     for (uint8_t other = index + 1;
          other < Config::WEIGHT_PROFILE_COUNT;
@@ -327,9 +345,43 @@ void beginRouting(bool accepted, ErrorCode error) {
   enterState(MachineState::PUSHER_ACTION);
 }
 
+void requireManualBottleRemoval(ErrorCode error) {
+  setPump(false);
+  routeAccepted = false;
+  matchedProfileIndex = -1;
+  lastError = error;
+  intakeClearTiming = false;
+
+  Serial.println(F("[DECISION] REJECT"));
+  Serial.print(F("[REASON] "));
+  Serial.println(errorLabel(error));
+  if (error == ErrorCode::OVERWEIGHT_BOTTLE) {
+    Serial.print(F("[SAFETY] Measured weight: "));
+    Serial.print(measuredWeightGrams, 1);
+    Serial.println(F(" g"));
+    Serial.print(F("[SAFETY] Maximum safe weight: "));
+    Serial.print(Config::MAX_SAFE_BOTTLE_WEIGHT_G, 1);
+    Serial.println(F(" g"));
+  }
+  Serial.println(F("[SAFETY] Servo motion inhibited; remove bottle manually."));
+
+  showMessage(F("Cannot process"), F("Remove bottle"));
+  playErrorSignal();
+  enterState(MachineState::WAIT_FOR_UNSAFE_REMOVAL);
+}
+
 void classifyMeasuredWeight() {
   uint8_t matchCount = 0;
   matchedProfileIndex = -1;
+
+  Serial.print(F("[WEIGHT] Stable measurement: "));
+  Serial.print(measuredWeightGrams, 1);
+  Serial.println(F(" g"));
+
+  if (measuredWeightGrams > Config::MAX_SAFE_BOTTLE_WEIGHT_G) {
+    requireManualBottleRemoval(ErrorCode::OVERWEIGHT_BOTTLE);
+    return;
+  }
 
   for (uint8_t index = 0; index < Config::WEIGHT_PROFILE_COUNT; ++index) {
     const WeightProfile &profile = Config::WEIGHT_PROFILES[index];
@@ -339,10 +391,6 @@ void classifyMeasuredWeight() {
       matchedProfileIndex = static_cast<int8_t>(index);
     }
   }
-
-  Serial.print(F("[WEIGHT] Stable measurement: "));
-  Serial.print(measuredWeightGrams, 1);
-  Serial.println(F(" g"));
 
   if (matchCount == 1) {
     Serial.print(F("[PROFILE] Weight-only match: "));
@@ -496,14 +544,14 @@ void loop() {
       }
 
       if (elapsedSince(stateStartedAt, Config::WEIGHT_MEASUREMENT_TIMEOUT_MS)) {
-        beginRouting(false, ErrorCode::UNSTABLE_WEIGHT);
+        requireManualBottleRemoval(ErrorCode::UNSTABLE_WEIGHT);
         break;
       }
 
       if (weightSampleCount == 0 &&
           elapsedSince(stateStartedAt, Config::HX711_READY_TIMEOUT_MS) &&
           !scale.is_ready()) {
-        beginRouting(false, ErrorCode::SCALE_TIMEOUT);
+        requireManualBottleRemoval(ErrorCode::SCALE_TIMEOUT);
         break;
       }
 
@@ -513,7 +561,7 @@ void loop() {
         nextSampleAt = millis() + Config::WEIGHT_SAMPLE_INTERVAL_MS;
 
         if (!isfinite(sample)) {
-          beginRouting(false, ErrorCode::SCALE_TIMEOUT);
+          requireManualBottleRemoval(ErrorCode::SCALE_TIMEOUT);
           break;
         }
 
@@ -545,6 +593,23 @@ void loop() {
             resetWeightSamples();
           }
         }
+      }
+      break;
+
+    case MachineState::WAIT_FOR_UNSAFE_REMOVAL:
+      if (!bottleDetected()) {
+        if (!intakeClearTiming) {
+          intakeClearTiming = true;
+          intakeClearStartedAt = millis();
+        } else if (elapsedSince(
+                       intakeClearStartedAt, Config::IR_DEBOUNCE_MS)) {
+          Serial.print(F("[SAFETY] Bottle removed after "));
+          Serial.print(millis() - transactionStartedAt);
+          Serial.println(F(" ms; rearming."));
+          beginTare();
+        }
+      } else {
+        intakeClearTiming = false;
       }
       break;
 

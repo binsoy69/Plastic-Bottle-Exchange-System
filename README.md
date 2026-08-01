@@ -40,8 +40,9 @@ control is lost.
 - `LiquidCrystal_I2C`
 - `Wire`, included with the Arduino AVR core
 
-All sketches use a Serial Monitor speed of 9600 baud and target
-`arduino:avr:uno`.
+All sketches target `arduino:avr:uno`. The load-cell, weight-profile, servo-angle,
+and dual-IR calibration sketches use 115200 baud; the main firmware and other
+test sketches use 9600 baud.
 
 ## Firmware
 
@@ -60,12 +61,15 @@ Once configured, the transaction sequence is:
 1. Confirm that the intake is clear and tare the empty weighing platform.
 2. Debounce bottle presence and wait for the bottle to settle.
 3. Average multiple HX711 readings and require a stable measurement.
-4. Accept only a weight that matches exactly one non-overlapping profile.
-5. Move the pusher, return it home, then operate the selected routing servo.
-6. For an accepted bottle, wait up to 30 seconds for the cup sensor.
-7. Run the pump for the calibrated duration and stop immediately if the cup is
+4. Require the stable measurement to be at or below the calibrated maximum
+   safe pusher weight. An overweight or unverified bottle must be removed
+   manually; no servo moves.
+5. Accept only a weight that matches exactly one non-overlapping profile.
+6. Move the pusher, return it home, then operate the selected routing servo.
+7. For an accepted bottle, wait up to 30 seconds for the cup sensor.
+8. Run the pump for the calibrated duration and stop immediately if the cup is
    removed.
-8. Require the bottle IR sensor to clear before taring and accepting another
+9. Require the bottle IR sensor to clear before taring and accepting another
    transaction.
 
 The accepted bottle is already routed to storage before the controller waits
@@ -95,10 +99,17 @@ Open `tests/Weight_Profile_Calibration/Weight_Profile_Calibration.ino`, copy in
 the verified load-cell factor, and set its local
 `LOAD_CELL_FACTOR_CONFIGURED` flag to `true`.
 
-The sketch collects five stable empty-bottle samples for each nominal class,
-reports the minimum, maximum, mean, spread, and applied margin, and prints the
-three `WEIGHT_PROFILES` entries. Do not enable
-`WEIGHT_PROFILES_CALIBRATED` if the recommended ranges overlap.
+The sketch first collects five stable empty-bottle samples for each nominal
+class. It then asks for five placements of a reference load representing the
+heaviest load that the pusher can safely move. The reference load is never
+pushed by the calibration sketch. The recommended `MAX_SAFE_BOTTLE_WEIGHT_G`
+is the lowest stable reference measurement minus a 5 g safety margin.
+
+The sketch reports the minimum, maximum, mean, spread, and applied margins and
+prints the three `WEIGHT_PROFILES` entries and the maximum-safe-weight value.
+Do not enable `WEIGHT_PROFILES_CALIBRATED` if the recommended ranges overlap.
+Do not enable `MAX_SAFE_WEIGHT_CALIBRATED` if the safe limit is invalid or
+below any recommended bottle-profile maximum.
 
 Use clean, dry, representative bottles from the same types intended for formal
 testing. More samples should be collected if bottle manufacturing variation is
@@ -195,14 +206,15 @@ After copying all verified values, set these flags in `Config.h`:
 ```cpp
 constexpr bool LOAD_CELL_CALIBRATED = true;
 constexpr bool WEIGHT_PROFILES_CALIBRATED = true;
+constexpr bool MAX_SAFE_WEIGHT_CALIBRATED = true;
 constexpr bool SERVO_ANGLES_CALIBRATED = true;
 constexpr bool IR_SENSORS_CALIBRATED = true;
 constexpr bool PUMP_CALIBRATED = true;
 ```
 
-Before uploading, inspect the configured weight ranges for overlap, servo
-angles for mechanical safety, and pump time for the correct units
-(milliseconds).
+Before uploading, inspect the configured weight ranges for overlap, confirm
+that every profile is at or below `MAX_SAFE_BOTTLE_WEIGHT_G`, check servo
+angles for mechanical safety, and verify the pump time uses milliseconds.
 
 ## Compile checks
 
@@ -216,10 +228,12 @@ Get-ChildItem tests -Directory | ForEach-Object {
 ```
 
 After compilation, complete the methodology's 18 controlled bottle trials and
-at least 30 consecutive transaction cycles. Include boundary weights, unstable
-loads, a removed bottle, no matching range, cup arrival, cup timeout, cup
-removal during dispensing, a blocked intake, reset recovery, and confirmation
-that the pump never runs during rejection or an error.
+at least 30 consecutive transaction cycles. Include weights below, equal to,
+and above the safe limit; unstable and unavailable scale readings; a removed
+bottle; no matching range; cup arrival; cup timeout; cup removal during
+dispensing; a blocked intake; and reset recovery. Confirm that no servo moves
+for an overweight or unverified bottle and that the pump never runs during
+rejection or an error.
 
 ## Current limitations
 
